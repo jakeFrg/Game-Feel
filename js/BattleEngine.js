@@ -5,24 +5,25 @@
 export const ESTADOS = {
   TURNO_JUGADOR:  'TURNO_JUGADOR',   // espera la acción del jugador
   ATAQUE_JUGADOR: 'ATAQUE_JUGADOR',  // embestida del jugador hasta el impacto
-  PAUSA_JUGADOR:  'PAUSA_JUGADOR',   // pausa para asimilar el golpe
+  PAUSA_JUGADOR:  'PAUSA_JUGADOR',   // efectos y pausa para asimilar el golpe
   ATAQUE_RIVAL:   'ATAQUE_RIVAL',    // embestida del rival hasta el impacto
-  PAUSA_RIVAL:    'PAUSA_RIVAL',     // pausa para asimilar el golpe
+  PAUSA_RIVAL:    'PAUSA_RIVAL',     // efectos y pausa para asimilar el golpe
   VICTORIA:       'VICTORIA',
   DERROTA:        'DERROTA',
 };
 
-// Pausa entre ataque y respuesta (Timing: 600-800 ms)
-const PAUSA = 0.75;
+// Duración del ciclo completo (ataque, hitstop, impacto, partículas y resolución).
+// El reto pide una cadencia de 1.2 a 1.5 s
+const CICLO = 1.35;
 // Momento de la embestida en que se considera que el golpe conecta
 const PROGRESO_IMPACTO = 0.65;
 
-// Ataques disponibles
+// Ataques disponibles (color = tinte de las partículas)
 export const ATAQUES = {
-  placaje: { nombre: 'Placaje',        tipo: 'normal',    dano: 18 },
-  llamas:  { nombre: 'Lanzallamas',    tipo: 'fuego',     dano: 24 },
-  chispa:  { nombre: 'Chispa',         tipo: 'electrico', dano: 30 },
-  chorro:  { nombre: 'Chorro de agua', tipo: 'agua',      dano: 16 },
+  placaje: { nombre: 'Placaje',        tipo: 'normal',    dano: 18, color: '#ffffff' },
+  llamas:  { nombre: 'Lanzallamas',    tipo: 'fuego',     dano: 24, color: '#ff7a1a' },
+  chispa:  { nombre: 'Chispa',         tipo: 'electrico', dano: 30, color: '#ffe94a' },
+  chorro:  { nombre: 'Chorro de agua', tipo: 'agua',      dano: 16, color: '#4cc3ff' },
 };
 
 // Multiplicadores por tipo (atacante -> defensor). Lo no listado vale 1
@@ -34,14 +35,14 @@ const VENTAJAS = {
 
 // Feedback adaptativo según la eficacia del golpe
 const FEEDBACK = {
-  neutral:     { shake: 9,  flash: '255, 255, 255', mensaje: '' },
-  superEficaz: { shake: 18, flash: '255, 220, 50',  mensaje: ' ¡Es súper eficaz!' },
-  pocoEficaz:  { shake: 4,  flash: '160, 160, 160', mensaje: ' No es muy eficaz...' },
+  neutral:     { shake: 9,  flash: '255, 255, 255', numero: '#ffffff', tam: 30, mensaje: '' },
+  superEficaz: { shake: 18, flash: '255, 220, 50',  numero: '#ffd23a', tam: 40, mensaje: ' ¡Es súper eficaz!' },
+  pocoEficaz:  { shake: 4,  flash: '160, 160, 160', numero: '#9aa4b5', tam: 24, mensaje: ' No es muy eficaz...' },
 };
 
 export class BattleEngine {
   // flags: objeto compartido con el panel (squashShake, tint, hitstop, elemental...)
-  constructor({ player, enemy, feedback, sound, flags, onMessage, onState }) {
+  constructor({ player, enemy, feedback, sound, flags, onMessage, onState, onCycle }) {
     this.player = player;
     this.enemy = enemy;
     this.feedback = feedback;
@@ -49,9 +50,10 @@ export class BattleEngine {
     this.flags = flags;
     this.onMessage = onMessage || (() => {});
     this.onState = onState || (() => {});
+    this.onCycle = onCycle || (() => {}); // informa la duración del último ciclo (QA)
 
     this.state = ESTADOS.TURNO_JUGADOR;
-    this.timer = 0;
+    this.cicloTimer = 0;
     this.attacker = null;
     this.defender = null;
     this.move = null;
@@ -77,6 +79,7 @@ export class BattleEngine {
     this.defender = defender;
     this.move = move;
     this.impacted = false;
+    this.cicloTimer = 0;
     this.sound.playAttack();
     attacker.startAttackAnimation();
     this.onMessage(`${attacker.name} usa ${move.nombre}.`);
@@ -102,6 +105,13 @@ export class BattleEngine {
     this.feedback.triggerShake(fb.shake);        // Capa 3: cámara
     this.feedback.triggerFlash(fb.flash);        // Capa 3: destello
 
+    // Partículas: salen del centro del cuerpo del defensor
+    const centroY = defender.baseY - defender.height * 0.5;
+    this.feedback.spawnImpactSparks(defender.baseX, centroY, move.color, eficacia === 'superEficaz');
+
+    // Capa 5: número de daño sobre la cabeza
+    this.feedback.spawnFloatingText(`-${dano}`, defender.baseX, defender.baseY - defender.height - 10, fb.numero, fb.tam);
+
     // Capa 4: sonido (el súper eficaz añade el acorde agudo)
     this.sound.playHit();
     if (eficacia === 'superEficaz') this.sound.playSuperEffective();
@@ -111,6 +121,10 @@ export class BattleEngine {
 
   // Se llama en cada frame del bucle principal
   update(dt) {
+    const enCiclo = this.state === ESTADOS.ATAQUE_JUGADOR || this.state === ESTADOS.PAUSA_JUGADOR
+      || this.state === ESTADOS.ATAQUE_RIVAL || this.state === ESTADOS.PAUSA_RIVAL;
+    if (enCiclo) this.cicloTimer += dt;
+
     switch (this.state) {
       case ESTADOS.ATAQUE_JUGADOR:
       case ESTADOS.ATAQUE_RIVAL: {
@@ -118,7 +132,6 @@ export class BattleEngine {
         if (!this.impacted && (p >= PROGRESO_IMPACTO || p === -1)) {
           this.impacted = true;
           this.resolveImpact();
-          this.timer = PAUSA;
           this.setState(this.state === ESTADOS.ATAQUE_JUGADOR
             ? ESTADOS.PAUSA_JUGADOR : ESTADOS.PAUSA_RIVAL);
         }
@@ -126,8 +139,8 @@ export class BattleEngine {
       }
 
       case ESTADOS.PAUSA_JUGADOR:
-        this.timer -= dt;
-        if (this.timer <= 0) {
+        if (this.cicloTimer >= CICLO) {
+          this.onCycle(this.cicloTimer);
           if (this.enemy.currentHp === 0) {
             this.onMessage(`¡${this.enemy.name} cae derrotado! Pulsa Reiniciar.`);
             this.setState(ESTADOS.VICTORIA);
@@ -141,8 +154,8 @@ export class BattleEngine {
         break;
 
       case ESTADOS.PAUSA_RIVAL:
-        this.timer -= dt;
-        if (this.timer <= 0) {
+        if (this.cicloTimer >= CICLO) {
+          this.onCycle(this.cicloTimer);
           if (this.player.currentHp === 0) {
             this.onMessage(`${this.player.name} ha caído. Pulsa Reiniciar.`);
             this.setState(ESTADOS.DERROTA);
@@ -159,7 +172,8 @@ export class BattleEngine {
   reset() {
     this.player.reset();
     this.enemy.reset();
-    this.timer = 0;
+    this.feedback.clear();
+    this.cicloTimer = 0;
     this.impacted = false;
     this.onMessage('¡Combate reiniciado! Elige una acción.');
     this.setState(ESTADOS.TURNO_JUGADOR);

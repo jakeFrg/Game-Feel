@@ -46,6 +46,7 @@ button.secundario { background: #475569; }
 
 /* Mensaje del combate */
 #mensaje { min-height: 1.4em; font-size: 0.95rem; text-align: center; }
+#ciclo { font-size: 0.8rem; color: #8b99b0; }
 
 label { display: flex; align-items: center; gap: 6px; font-size: 0.9rem; cursor: pointer; }
 

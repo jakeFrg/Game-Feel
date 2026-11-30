@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Game Feel: Combate por Turnos (Sesiones 1 y 2)</title>
+  <title>Game Feel: Combate por Turnos (Sesiones 1, 2 y 3)</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -11,8 +11,9 @@
   <!-- Cuadro negro donde se dibuja el combate -->
   <canvas id="escena" width="720" height="420"></canvas>
 
-  <!-- Mensaje del combate -->
+  <!-- Mensaje del combate y duración del último ciclo (QA) -->
   <p id="mensaje">¡Combate listo! Elige una acción.</p>
+  <p id="ciclo">Ciclo: — (objetivo 1.2 – 1.5 s)</p>
 
   <!-- Acciones del jugador -->
   <div class="controles">
@@ -22,14 +23,22 @@
     <button id="reiniciar" class="secundario">🔄 Reiniciar</button>
   </div>
 
-  <!-- Capas y retos (se pueden activar o desactivar) -->
+  <!-- Panel experimental: activa o desactiva cada capa y reto en tiempo real -->
+  <div class="controles">
+    <button id="activarTodo" class="secundario"> Activar todo </button>
+    <button id="desactivarTodo" class="secundario"> Desactivar todo </button>
+  </div>
   <div class="controles">
     <label><input type="checkbox" id="capa1" checked> Capa 1: Squash &amp; Stretch + Shake</label>
     <label><input type="checkbox" id="capa2" checked> Capa 2: Tinte de daño</label>
     <label><input type="checkbox" id="capa3" checked> Capa 3: Cámara y destello</label>
     <label><input type="checkbox" id="capa4" checked> Capa 4: Sonido (SFX)</label>
+    <label><input type="checkbox" id="capa5" checked> Capa 5: Números flotantes y HP Lerp</label>
+  </div>
+  <div class="controles">
     <label><input type="checkbox" id="reto1" checked> Reto 1: Hitstop</label>
-    <label><input type="checkbox" id="reto2" checked> Reto 2: Ventaja elemental</label>
+    <label><input type="checkbox" id="reto2" checked> Reto 2: Partículas radiales</label>
+    <label><input type="checkbox" id="reto3" checked> Reto 3: Efectividad elemental</label>
   </div>
 
   <!-- Los módulos ES requieren servidor local (Live Server o: python -m http.server) -->
